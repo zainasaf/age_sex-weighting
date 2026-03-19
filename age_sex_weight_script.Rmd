@@ -1,0 +1,74 @@
+---
+title: "Untitled"
+output: html_document
+date: "2026-03-12"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+```
+
+```{r}
+
+library(dplyr)
+library(readr)
+library(tidyr)
+library(here)
+
+
+males   <- read_csv(here("data", "male.csv"),   skip = 7)
+females <- read_csv(here("data", "female.csv"), skip = 7)
+
+
+gb_males   <- males   %>% filter(Code == "K03000001") %>% mutate(sex = "Male")
+gb_females <- females %>% filter(Code == "K03000001") %>% mutate(sex = "Female")
+
+
+gb_combined <- bind_rows(gb_males, gb_females) %>%
+  select(-Code, -Name, -Geography, -`All ages`) %>%
+  pivot_longer(cols = -sex, names_to = "age", values_to = "population") %>%
+  mutate(age = as.integer(age)) %>%
+  filter(age >= 18)
+
+
+total_pop <- sum(gb_combined$population)
+
+# ── 14 quota groups (7 age bands x 2 sexes) ##
+quotas_14 <- gb_combined %>%
+  mutate(age_group = case_when(
+    age <= 24 ~ "18-24",
+    age <= 34 ~ "25-34",
+    age <= 44 ~ "35-44",
+    age <= 54 ~ "45-54",
+    age <= 64 ~ "55-64",
+    age <= 74 ~ "65-74",
+    TRUE      ~ "75+"
+  )) %>%
+  group_by(sex, age_group) %>%
+  summarise(population = sum(population), .groups = "drop") %>%
+  mutate(pct = round(population / total_pop * 100, 2))
+
+#  10 quota groups (5 age bands x 2 sexes) 
+quotas_10 <- gb_combined %>%
+  mutate(age_group = case_when(
+    age <= 24 ~ "18-24",
+    age <= 39 ~ "25-39",
+    age <= 59 ~ "40-59",
+    age <= 74 ~ "60-74",
+    TRUE      ~ "75+"
+  )) %>%
+  group_by(sex, age_group) %>%
+  summarise(population = sum(population), .groups = "drop") %>%
+  mutate(pct = round(population / total_pop * 100, 2))
+
+# ── Sense check: both should sum to 100 
+cat("14 group sum:", sum(quotas_14$pct), "\n")
+cat("10 group sum:", sum(quotas_10$pct), "\n")
+
+# ── View results
+print(quotas_14)
+print(quotas_10)
+
+
+write_csv(quotas_10, here("output", "group_10.csv"))
+write_csv(quotas_14, here("output", "group_14.csv"))
